@@ -1,0 +1,460 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>To Arth — With Equilibrium</title>
+<link href="https://fonts.googleapis.com/css2?family=Zilla+Slab:wght@400;600&family=Courgette&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --deep1:#061221;
+    --deep2:#071a33;
+    --page-bg:#031326;
+    --text:#e8f5ff;
+    --muted:#a9cbe6;
+    --accent:#83bdf8;
+    --pumpkin:#ff9a4b;
+  }
+  html,body{height:100%;margin:0;font-family:'Zilla Slab', serif;background:linear-gradient(180deg,var(--deep1),var(--deep2));color:var(--text);-webkit-font-smoothing:antialiased}
+  .stage{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:28px}
+  .notebook{width:100%;max-width:820px;min-height:620px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,0.6);position:relative;overflow:hidden;padding:28px;border:1px solid rgba(255,255,255,0.03)}
+  /* pages */
+  .pages{position:relative;height:100%;display:flex;align-items:center;justify-content:center}
+  .page{width:100%;max-width:640px;background:linear-gradient(180deg, rgba(5,18,36,0.92), rgba(3,12,26,0.92));border-radius:12px;padding:28px;color:var(--text);box-shadow:0 10px 30px rgba(0,0,0,0.6);position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);opacity:0;visibility:hidden}
+  .page.visible{opacity:1;visibility:visible;transition:opacity .46s ease, transform .46s cubic-bezier(.2,.9,.25,1)}
+  .page.enter-right{transform:translate(140%,-50%) scale(.98)}
+  .page.enter-left{transform:translate(-240%,-50%) scale(.98)}
+  .page.exit-left{transform:translate(-240%,-50%) scale(.98);opacity:0}
+  .page.exit-right{transform:translate(140%,-50%) scale(.98);opacity:0}
+  h1{margin:0;color:var(--accent);font-size:20px;letter-spacing:.4px}
+  .subtitle{color:var(--muted);margin-top:8px;font-size:14px}
+  .content{margin-top:16px;color:var(--text);line-height:1.68;font-size:15px}
+  .mini{margin-top:14px;color:#c9e1ff;font-style:italic;font-size:13px}
+  /* pumpkin */
+  .pumpkin-wrap{position:absolute;right:18px;bottom:18px;z-index:6}
+  .pumpkin{
+    width:44px;height:44px;border-radius:8px;background:linear-gradient(180deg,var(--pumpkin),#ffb67a);
+    display:flex;align-items:center;justify-content:center;box-shadow:0 8px 22px rgba(255,150,80,0.18);
+    cursor:pointer;transform:scale(1);transition:transform .18s ease, box-shadow .25s ease, opacity .25s ease;
+    user-select:none;
+  }
+  .pumpkin svg{width:22px;height:22px;filter:drop-shadow(0 2px 6px rgba(255,150,80,0.25))}
+  /* pumpkin pulse animation for visible pages */
+  @keyframes pumpkinPulse {
+    0%{box-shadow:0 6px 18px rgba(255,150,80,0.14); transform:scale(1);}
+    50%{box-shadow:0 14px 38px rgba(255,160,100,0.26); transform:scale(1.06);}
+    100%{box-shadow:0 6px 18px rgba(255,150,80,0.14); transform:scale(1);}
+  }
+  .pumpkin.pulse{animation:pumpkinPulse 2.6s ease-in-out infinite}
+  /* brighter flash on tap */
+  .pumpkin.flash{animation:flashPump 420ms ease forwards}
+  @keyframes flashPump {
+    0%{transform:scale(1); box-shadow:0 10px 30px rgba(255,165,90,0.28)}
+    100%{transform:scale(1); box-shadow:0 6px 18px rgba(255,150,80,0.14)}
+  }
+  /* controls */
+  .controls{position:absolute;bottom:20px;left:50%;transform:translateX(-50%);display:flex;gap:12px;z-index:5}
+  .btn{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--muted);padding:10px 14px;border-radius:10px;cursor:pointer;font-weight:600}
+  .btn.primary{background:linear-gradient(90deg,#0a3a61,#0f567f);color:var(--text);border:none;box-shadow:0 10px 26px rgba(12,60,110,0.18)}
+  .pager{color:var(--muted);font-size:13px;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.02)}
+  /* sparkle on click */
+  .spark{position:absolute;width:10px;height:10px;border-radius:50%;background:rgba(175,210,255,0.95);box-shadow:0 0 18px rgba(175,210,255,0.6);pointer-events:none;z-index:7;transform:scale(0);opacity:0;transition:transform .35s ease, opacity .35s ease}
+  /* subtle page fade overlay to simulate paper ripple on tap (prologue) */
+  .ripple{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at center, rgba(255,255,255,0.02), transparent 40%);opacity:0;transition:opacity .42s ease}
+  .ripple.on{opacity:1;animation:rippleOut .9s ease forwards}
+  @keyframes rippleOut {
+    0%{opacity:0.9; transform:scale(.98)}
+    100%{opacity:0; transform:scale(1.02)}
+  }
+
+  /* responsive */
+  @media (max-width:640px){
+    .notebook{padding:18px}
+    .pumpkin{width:40px;height:40px}
+    .page{padding:18px}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="notebook" id="notebook" role="application" aria-label="Sukoon Notebook">
+    <canvas id="stars" style="position:absolute;inset:0;z-index:0;pointer-events:none"></canvas>
+
+    <div class="pages" id="pages">
+      <!-- Page index 0: Prologue -->
+      <article class="page visible" data-index="0" id="pg0" aria-live="polite">
+        <h1>Observation Log — 000</h1>
+        <div class="subtitle" style="margin-top:8px">To Arth — with equilibrium</div>
+        <div class="content" style="margin-top:18px;color:#dff6ff">
+          <strong style="color:var(--text)">You said you’ll be bored alone,</strong><br>
+          so here’s something to fill my place. <br><br>
+          <em style="color:var(--muted)">Tap the pumpkin — and begin.</em>
+        </div>
+        <div class="ripple" id="ripple0"></div>
+        <!-- pumpkin (visible on alternate pages: page indices 0,2,4,6,8) -->
+        <div class="pumpkin-wrap" data-page-index="0" style="display:block">
+          <div class="pumpkin pulse" id="pumpkin0" title="Tap to play sukhoon">
+            <!-- small stylized pumpkin SVG -->
+            <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <path d="M7 8c-1.3 0-2.4.8-3 2 .9-.3 2.2-.5 3-.5 1 .1 1.8.4 2.8.9.7.4 1.6.6 2.6.6s1.9-.2 2.6-.6c1-.5 1.8-.8 2.8-.9.8 0 2.1.2 3 .5-.7-1.2-1.8-2-3-2-1.1 0-2 .5-2.8 1-1 .6-2.2 1-3.8 1s-2.8-.4-3.8-1C9 8.5 8.1 8 7 8z" fill="#fff4e8" opacity="0.12"/>
+              <path d="M12 3c-1 0-2 .7-2.4 1.6C11 4.5 12 4 12 4s1 .5 2.4 .6C14 3.7 13 3 12 3z" fill="#ffd8a8"/>
+              <path d="M12 2c-2 0-3.5 1.5-4 3.3C8.3 5 9 5 10 5c1 0 1 .6 2 0 1 0 1.7 0 2 .3C15.5 3.5 14 2 12 2z" fill="#ffb06a"/>
+              <path d="M6.2 9.3c.9.4 1.9.7 3 .7 1.7 0 3-.6 4.2-1.3 1-.6 2.4-1 3.8-1 1.2 0 2.3.5 3 .9-1.4-2.3-3.9-2.7-6.1-2.6-1.1.1-2.2.4-3.1.8-1.2.5-2.8 1-4.8 1.4z" fill="#ff8f3f"/>
+            </svg>
+          </div>
+        </div>
+      </article>
+
+      <!-- Page 1: Note 1 -->
+      <article class="page" data-index="1" id="pg1">
+        <h1>Note 1 — Initiation Protocol</h1>
+        <div class="content">
+          <strong>Subject:</strong> Arth<br>
+          <strong>Objective:</strong> Measure the effect of care on emotional stability.<br>
+          <strong>Hypothesis:</strong> If Arth smiles, equilibrium is achieved.<br>
+          Read slowly. Feel deeply. Respond with heartbeat.
+          <div class="mini">Mini Quest: Before you move on, take a slow breath. Count to 5. If your pulse feels calmer, the experiment has started.</div>
+        </div>
+      </article>
+
+      <!-- Page 2: Note 2 -->
+      <article class="page" data-index="2" id="pg2">
+        <h1>Note 2 — The Cosmic Reminder</h1>
+        <div class="content">
+          The stars you love burn quietly — fierce, bright, yet gentle enough to guide travelers home. Be like that. Shine, but don’t scorch yourself. Even the sun rests behind clouds sometimes.
+          <div class="mini">Mini Quest: Look for one light near you. Notice how it glows without noise. That’s the care I wish for you.</div>
+        </div>
+        <!-- pumpkin on alternate pages (index 2 shown) -->
+        <div class="pumpkin-wrap" data-page-index="2" style="display:block">
+          <div class="pumpkin pulse" id="pumpkin2" title="Tap to play sukhoon">
+            <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <path d="M7 8c-1.3 0-2.4.8-3 2 .9-.3 2.2-.5 3-.5 1 .1 1.8.4 2.8.9.7.4 1.6.6 2.6.6s1.9-.2 2.6-.6c1-.5 1.8-.8 2.8-.9.8 0 2.1.2 3 .5-.7-1.2-1.8-2-3-2-1.1 0-2 .5-2.8 1-1 .6-2.2 1-3.8 1s-2.8-.4-3.8-1C9 8.5 8.1 8 7 8z" fill="#fff4e8" opacity="0.12"/>
+              <path d="M12 3c-1 0-2 .7-2.4 1.6C11 4.5 12 4 12 4s1 .5 2.4 .6C14 3.7 13 3 12 3z" fill="#ffd8a8"/>
+              <path d="M12 2c-2 0-3.5 1.5-4 3.3C8.3 5 9 5 10 5c1 0 1 .6 2 0 1 0 1.7 0 2 .3C15.5 3.5 14 2 12 2z" fill="#ffb06a"/>
+              <path d="M6.2 9.3c.9.4 1.9.7 3 .7 1.7 0 3-.6 4.2-1.3 1-.6 2.4-1 3.8-1 1.2 0 2.3.5 3 .9-1.4-2.3-3.9-2.7-6.1-2.6-1.1.1-2.2.4-3.1.8-1.2.5-2.8 1-4.8 1.4z" fill="#ff8f3f"/>
+            </svg>
+          </div>
+        </div>
+      </article>
+
+      <!-- Page 3: Note 3 -->
+      <article class="page" data-index="3" id="pg3">
+        <h1>Note 3 — Newton’s Window</h1>
+        <div class="content">
+          Newton saw an apple fall and discovered gravity. I watched you glance out a window and discovered a quiet. Today, look at something moving — a tree, a cloud, a person — and notice what pulls you gently.
+          <div class="mini">Mini Quest: Name one stillness you see. That is your center of mass for the day.</div>
+        </div>
+      </article>
+
+      <!-- Page 4: Note 4 -->
+      <article class="page" data-index="4" id="pg4">
+        <h1>Note 4 — Dopamine Protocol</h1>
+        <div class="content">
+          Smile at something small — a line, a reflection, a ridiculous thought. The brain perks up and the world lightens for a moment.
+          <div class="mini">Mini Quest: Find one reason to be grateful today. Keep it tucked in your pocket.</div>
+        </div>
+        <div class="pumpkin-wrap" data-page-index="4" style="display:block">
+          <div class="pumpkin pulse" id="pumpkin4" title="Tap to play sukhoon">
+            <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <path d="M7 8c-1.3 0-2.4.8-3 2 .9-.3 2.2-.5 3-.5 1 .1 1.8.4 2.8.9.7.4 1.6.6 2.6.6s1.9-.2 2.6-.6c1-.5 1.8-.8 2.8-.9.8 0 2.1.2 3 .5-.7-1.2-1.8-2-3-2-1.1 0-2 .5-2.8 1-1 .6-2.2 1-3.8 1s-2.8-.4-3.8-1C9 8.5 8.1 8 7 8z" fill="#fff4e8" opacity="0.12"/>
+              <path d="M12 3c-1 0-2 .7-2.4 1.6C11 4.5 12 4 12 4s1 .5 2.4 .6C14 3.7 13 3 12 3z" fill="#ffd8a8"/>
+              <path d="M12 2c-2 0-3.5 1.5-4 3.3C8.3 5 9 5 10 5c1 0 1 .6 2 0 1 0 1.7 0 2 .3C15.5 3.5 14 2 12 2z" fill="#ffb06a"/>
+              <path d="M6.2 9.3c.9.4 1.9.7 3 .7 1.7 0 3-.6 4.2-1.3 1-.6 2.4-1 3.8-1 1.2 0 2.3.5 3 .9-1.4-2.3-3.9-2.7-6.1-2.6-1.1.1-2.2.4-3.1.8-1.2.5-2.8 1-4.8 1.4z" fill="#ff8f3f"/>
+            </svg>
+          </div>
+        </div>
+      </article>
+
+      <!-- Page 5: Note 5 -->
+      <article class="page" data-index="5" id="pg5">
+        <h1>Note 5 — Quantum Care</h1>
+        <div class="content">
+          Observation changes the observed. When someone thinks kindly of you, the system shifts. Not poetry — just physics wearing a softer face.
+          <div class="mini">Mini Quest: If you feel a random wave of calm right now, consider it data. Hypothesis confirmed.</div>
+        </div>
+      </article>
+
+      <!-- Page 6: Note 6 -->
+      <article class="page" data-index="6" id="pg6">
+        <h1>Note 6 — The Caramel Constant</h1>
+        <div class="content">
+          There are universal constants — speed of light, Planck’s constant, and that caramel you gave me, which somehow still tastes like safety. Every sweet you eat is a memory replayed.
+          <div class="mini">Mini Quest: Have a small bite. Enjoy it slowly.</div>
+        </div>
+        <div class="pumpkin-wrap" data-page-index="6" style="display:block">
+          <div class="pumpkin pulse" id="pumpkin6" title="Tap to play sukhoon">
+            <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <path d="M7 8c-1.3 0-2.4.8-3 2 .9-.3 2.2-.5 3-.5 1 .1 1.8.4 2.8.9.7.4 1.6.6 2.6.6s1.9-.2 2.6-.6c1-.5 1.8-.8 2.8-.9.8 0 2.1.2 3 .5-.7-1.2-1.8-2-3-2-1.1 0-2 .5-2.8 1-1 .6-2.2 1-3.8 1s-2.8-.4-3.8-1C9 8.5 8.1 8 7 8z" fill="#fff4e8" opacity="0.12"/>
+              <path d="M12 3c-1 0-2 .7-2.4 1.6C11 4.5 12 4 12 4s1 .5 2.4 .6C14 3.7 13 3 12 3z" fill="#ffd8a8"/>
+              <path d="M12 2c-2 0-3.5 1.5-4 3.3C8.3 5 9 5 10 5c1 0 1 .6 2 0 1 0 1.7 0 2 .3C15.5 3.5 14 2 12 2z" fill="#ffb06a"/>
+              <path d="M6.2 9.3c.9.4 1.9.7 3 .7 1.7 0 3-.6 4.2-1.3 1-.6 2.4-1 3.8-1 1.2 0 2.3.5 3 .9-1.4-2.3-3.9-2.7-6.1-2.6-1.1.1-2.2.4-3.1.8-1.2.5-2.8 1-4.8 1.4z" fill="#ff8f3f"/>
+            </svg>
+          </div>
+        </div>
+      </article>
+
+      <!-- Page 7: Note 7 -->
+      <article class="page" data-index="7" id="pg7">
+        <h1>Note 7 — Thermodynamics of Rest</h1>
+        <div class="content">
+          Energy can’t be destroyed — it can move into tired eyes. Let the system rebalance. Resting is not defeat; it’s necessary physics.
+          <div class="mini">Mini Quest: If you yawn reading this, accept the reset. You earned it.</div>
+        </div>
+      </article>
+
+      <!-- Page 8: Note 8 -->
+      <article class="page" data-index="8" id="pg8">
+        <h1>Note 8 — The Return Hypothesis</h1>
+        <div class="content">
+          When you come back, tell me what you found — smiles per kilometer, seconds of quiet, one small thing that steadied you. Keep your heart in safe orbit until then.
+          <div class="mini">Final Quest: Whisper “mission complete” and close this file like a small promise.</div>
+        </div>
+        <div class="pumpkin-wrap" data-page-index="8" style="display:block">
+          <div class="pumpkin pulse" id="pumpkin8" title="Tap to play sukhoon">
+            <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <path d="M7 8c-1.3 0-2.4.8-3 2 .9-.3 2.2-.5 3-.5 1 .1 1.8.4 2.8.9.7.4 1.6.6 2.6.6s1.9-.2 2.6-.6c1-.5 1.8-.8 2.8-.9.8 0 2.1.2 3 .5-.7-1.2-1.8-2-3-2-1.1 0-2 .5-2.8 1-1 .6-2.2 1-3.8 1s-2.8-.4-3.8-1C9 8.5 8.1 8 7 8z" fill="#fff4e8" opacity="0.12"/>
+              <path d="M12 3c-1 0-2 .7-2.4 1.6C11 4.5 12 4 12 4s1 .5 2.4 .6C14 3.7 13 3 12 3z" fill="#ffd8a8"/>
+              <path d="M12 2c-2 0-3.5 1.5-4 3.3C8.3 5 9 5 10 5c1 0 1 .6 2 0 1 0 1.7 0 2 .3C15.5 3.5 14 2 12 2z" fill="#ffb06a"/>
+              <path d="M6.2 9.3c.9.4 1.9.7 3 .7 1.7 0 3-.6 4.2-1.3 1-.6 2.4-1 3.8-1 1.2 0 2.3.5 3 .9-1.4-2.3-3.9-2.7-6.1-2.6-1.1.1-2.2.4-3.1.8-1.2.5-2.8 1-4.8 1.4z" fill="#ff8f3f"/>
+            </svg>
+          </div>
+        </div>
+      </article>
+
+    </div>
+
+    <div class="controls" aria-hidden="false">
+      <button class="btn" id="prevBtn" aria-label="Previous page">← Prev</button>
+      <div class="pager" id="pager">1 / 9</div>
+      <button class="btn primary" id="nextBtn" aria-label="Next page">Next →</button>
+    </div>
+
+    <div id="spark" class="spark" aria-hidden="true"></div>
+  </div>
+</div>
+
+<!-- audio elements -->
+<!-- soft looping piano (royalty-free sample) -->
+<audio id="piano" loop preload="auto">
+  <source src="https://cdn.pixabay.com/download/audio/2022/03/15/audio_40d51b1e3a.mp3?filename=soft-piano-ambient-109734.mp3" type="audio/mpeg">
+  <!-- fallback silent audio if needed -->
+</audio>
+<!-- small thunk sound for pumpkin tap -->
+<audio id="thunk">
+  <source src="https://cdn.pixabay.com/download/audio/2021/08/04/audio_76d1f7c8c8.mp3?filename=light-pulse-6003.mp3" type="audio/mpeg">
+</audio>
+
+<script>
+/* Page flip logic */
+const pages = Array.from(document.querySelectorAll('.page'));
+const total = pages.length;
+let current = 0;
+const pager = document.getElementById('pager');
+const prevBtn = document.getElementById('prevBtn');
+const nextBtn = document.getElementById('nextBtn');
+const spark = document.getElementById('spark');
+const piano = document.getElementById('piano');
+const thunk = document.getElementById('thunk');
+
+// show initial
+pages.forEach((p,i)=>{ if(i===0){ p.classList.add('visible'); } else { p.style.visibility='hidden'; p.style.opacity=0; } });
+pager.textContent = `1 / ${total}`;
+
+function showPage(index){
+  if(index < 0) index = 0;
+  if(index >= total) index = total-1;
+  if(index === current) return;
+  const prev = current;
+  const prevEl = pages[prev];
+  const target = pages[index];
+
+  // set exit class for prev
+  if(index > prev){
+    prevEl.classList.add('exit-left');
+    target.classList.add('enter-right');
+  } else {
+    prevEl.classList.add('exit-right');
+    target.classList.add('enter-left');
+  }
+
+  // make target visible then remove enter class
+  target.style.visibility = 'visible';
+  setTimeout(()=> {
+    target.classList.add('visible');
+    target.classList.remove('enter-right','enter-left');
+  },20);
+
+  // hide previous after transition
+  setTimeout(()=> {
+    prevEl.classList.remove('visible','exit-left','exit-right');
+    prevEl.style.visibility = 'hidden';
+    prevEl.style.opacity = 0;
+  },420);
+
+  current = index;
+  pager.textContent = `${current+1} / ${total}`;
+  prevBtn.disabled = (current===0);
+  nextBtn.disabled = (current===total-1);
+  // on page change, briefly flicker pumpkin if present
+  const wrap = target.querySelector('.pumpkin');
+  if(wrap){
+    // ensure pulse class active
+    wrap.classList.add('pulse');
+  }
+  // fade background slightly across pages (subtle)
+  const ratio = current / (total - 1);
+  document.documentElement.style.setProperty('--deep1', blendColor('#061221','#0a223b', ratio));
+}
+
+prevBtn.addEventListener('click', ()=> showPage(current - 1));
+nextBtn.addEventListener('click', ()=> showPage(current + 1));
+
+// keyboard nav
+document.addEventListener('keydown', (e)=> { if(e.key === 'ArrowRight') nextBtn.click(); if(e.key === 'ArrowLeft') prevBtn.click(); });
+
+// touch swipe
+let startX = null;
+document.addEventListener('touchstart', e => startX = e.touches[0].clientX);
+document.addEventListener('touchend', e => {
+  if(startX === null) return;
+  const dx = e.changedTouches[0].clientX - startX;
+  if(dx < -40) nextBtn.click();
+  if(dx > 40) prevBtn.click();
+  startX = null;
+});
+
+/* spark click visual */
+document.querySelector('.notebook').addEventListener('click', function(e){
+  const rect = this.getBoundingClientRect();
+  const x = (e.clientX || (e.touches && e.touches[0].clientX)) - rect.left;
+  const y = (e.clientY || (e.touches && e.touches[0].clientY)) - rect.top;
+  showSpark(x + rect.left, y + rect.top);
+});
+function showSpark(clientX, clientY){
+  const s = document.getElementById('spark');
+  s.style.left = (clientX - 8) + 'px';
+  s.style.top = (clientY - 8) + 'px';
+  s.style.opacity = 1;
+  s.style.transform = 'scale(1)';
+  setTimeout(()=> { s.style.opacity = 0; s.style.transform = 'scale(0.3)'; }, 280);
+}
+
+/* pumpkin behavior: appear on alternate pages (we placed markup already) */
+/* query all pumpkins and attach listeners */
+const pumpkins = Array.from(document.querySelectorAll('.pumpkin'));
+pumpkins.forEach(p => {
+  p.addEventListener('click', async (ev) => {
+    ev.stopPropagation();
+    // play thunk
+    try { thunk.currentTime = 0; await thunk.play(); } catch(e){}
+    // flash visually
+    p.classList.add('flash');
+    setTimeout(()=> p.classList.remove('flash'), 420);
+    // start piano if not playing yet; if playing, just increase brightness briefly
+    if(piano.paused){
+      try {
+        await piano.play();
+        piano.volume = 0.16; // soft background
+      } catch(e){
+        // autoplay blocked without gesture — but we are inside user click so should be allowed
+      }
+    } else {
+      // tiny bump volume then settle
+      const orig = piano.volume;
+      piano.volume = Math.min(0.28, orig + 0.06);
+      setTimeout(()=> piano.volume = orig, 700);
+    }
+  });
+});
+
+/* small helper: blend two hex colors by ratio (for subtle background fade) */
+function blendColor(c1, c2, ratio){
+  // strip #
+  c1 = c1.replace('#',''); c2 = c2.replace('#','');
+  const r1 = parseInt(c1.substring(0,2),16), g1 = parseInt(c1.substring(2,4),16), b1 = parseInt(c1.substring(4,6),16);
+  const r2 = parseInt(c2.substring(0,2),16), g2 = parseInt(c2.substring(2,4),16), b2 = parseInt(c2.substring(4,6),16);
+  const r = Math.round(r1 + (r2 - r1) * ratio);
+  const g = Math.round(g1 + (g2 - g1) * ratio);
+  const b = Math.round(b1 + (b2 - b1) * ratio);
+  return '#' + [r,g,b].map(v=> v.toString(16).padStart(2,'0')).join('');
+}
+
+/* stardust canvas */
+const canvas = document.getElementById('stars');
+const ctx = canvas.getContext('2d');
+let w = canvas.width = canvas.clientWidth * devicePixelRatio;
+let h = canvas.height = canvas.clientHeight * devicePixelRatio;
+canvas.style.width = canvas.clientWidth + 'px';
+canvas.style.height = canvas.clientHeight + 'px';
+let stars = [];
+function initStars(){
+  stars = [];
+  const count = Math.floor((canvas.clientWidth * canvas.clientHeight)/1800);
+  for(let i=0;i<count;i++){
+    stars.push({
+      x: Math.random()*w,
+      y: Math.random()*h,
+      r: Math.random()*1.6 + 0.6,
+      a: Math.random()*0.8 + 0.2,
+      vx: (Math.random()-0.5)*0.02,
+      vy: (Math.random()-0.5)*0.02,
+      tw: Math.random()*3 + 2
+    });
+  }
+}
+function resizeCanvas(){
+  w = canvas.width = canvas.clientWidth * devicePixelRatio;
+  h = canvas.height = canvas.clientHeight * devicePixelRatio;
+  canvas.style.width = canvas.clientWidth + 'px';
+  canvas.style.height = canvas.clientHeight + 'px';
+  initStars();
+}
+window.addEventListener('resize', resizeCanvas);
+initStars();
+
+function draw(t=0){
+  ctx.clearRect(0,0,w,h);
+  for(const s of stars){
+    s.a += Math.sin(t/1000 + s.tw) * 0.003;
+    s.a = Math.max(0.08, Math.min(1, s.a));
+    const glow = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, s.r*8);
+    glow.addColorStop(0, `rgba(180,210,255,${s.a*0.45})`);
+    glow.addColorStop(0.5, `rgba(120,170,255,${s.a*0.2})`);
+    glow.addColorStop(1, 'rgba(120,170,255,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(s.x - s.r*8, s.y - s.r*8, s.r*16, s.r*16);
+    ctx.beginPath();
+    ctx.fillStyle = `rgba(210,235,255,${s.a})`;
+    ctx.arc(s.x, s.y, s.r, 0, Math.PI*2);
+    ctx.fill();
+    s.x += s.vx * devicePixelRatio;
+    s.y += s.vy * devicePixelRatio;
+    if(s.x < 0) s.x = w;
+    if(s.x > w) s.x = 0;
+    if(s.y < 0) s.y = h;
+    if(s.y > h) s.y = 0;
+  }
+  requestAnimationFrame(draw);
+}
+draw();
+
+/* Prologue ripple on pumpkin tap: add small ripple animation on first page */
+const pumpkin0 = document.getElementById('pumpkin0');
+if(pumpkin0){
+  pumpkin0.addEventListener('click', ()=> {
+    const r = document.getElementById('ripple0');
+    r.classList.remove('on');
+    void r.offsetWidth;
+    r.classList.add('on');
+  });
+}
+
+/* set pager initially */
+(function setPagerNow(){
+  document.getElementById('pager').textContent = `1 / ${pages.length}`;
+})();
+
+</script>
+
+</body>
+</html>
